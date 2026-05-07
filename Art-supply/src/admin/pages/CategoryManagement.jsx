@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { getCategories } from '../../utils/data';
 
 const CategoryManagement = () => {
   const [categories, setCategories] = useState([]);
@@ -11,13 +10,14 @@ const CategoryManagement = () => {
     loadCategories();
   }, []);
 
-  const loadCategories = () => {
-    setCategories(getCategories());
-  };
-
-  const saveCategories = (newCategories) => {
-    localStorage.setItem('categories', JSON.stringify(newCategories));
-    setCategories(newCategories);
+  const loadCategories = async () => {
+    try {
+      const res = await fetch('/api/categories');
+      const data = await res.json();
+      setCategories(data);
+    } catch (error) {
+      console.error('Error loading categories:', error);
+    }
   };
 
   const generateSlug = (name) => {
@@ -27,25 +27,33 @@ const CategoryManagement = () => {
       .replace(/(^-|-$)/g, '');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const categoryData = {
-      ...formData,
-      id: editingCategory?.id || Date.now(),
+      name: formData.name,
       slug: formData.slug || generateSlug(formData.name),
     };
 
-    let newCategories;
-    if (editingCategory) {
-      newCategories = categories.map((c) =>
-        c.id === editingCategory.id ? categoryData : c
-      );
-    } else {
-      newCategories = [...categories, categoryData];
-    }
+    try {
+      if (editingCategory) {
+        await fetch(`/api/categories/${editingCategory.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(categoryData),
+        });
+      } else {
+        await fetch('/api/categories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(categoryData),
+        });
+      }
 
-    saveCategories(newCategories);
-    resetForm();
+      await loadCategories();
+      resetForm();
+    } catch (error) {
+      console.error('Error saving category:', error);
+    }
   };
 
   const handleEdit = (category) => {
@@ -54,10 +62,23 @@ const CategoryManagement = () => {
     setShowForm(true);
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (window.confirm('Are you sure you want to delete this category?')) {
-      const newCategories = categories.filter((c) => c.id !== id);
-      saveCategories(newCategories);
+      try {
+        const res = await fetch(`/api/categories/${id}`, {
+          method: 'DELETE',
+        });
+
+        if (!res.ok) {
+          const errorData = await res.json();
+          console.error('Delete category failed:', errorData.error);
+          return;
+        }
+
+        await loadCategories();
+      } catch (error) {
+        console.error('Error deleting category:', error);
+      }
     }
   };
 

@@ -1,8 +1,25 @@
 import { Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import ProductCard from '../components/ProductCard';
 import { getProducts } from '../utils/data';
 
 const Offers = () => {
+  const [products, setProducts] = useState([]);
+
+  useEffect(() => {
+    const loadProducts = async () => {
+      try {
+        const res = await fetch('/api/products');
+        const data = await res.json();
+        setProducts(data);
+      } catch (error) {
+        console.error('Error loading products:', error);
+        setProducts(getProducts());
+      }
+    };
+    loadProducts();
+  }, []);
+
   const offers = [
     {
       id: 1,
@@ -30,7 +47,7 @@ const Offers = () => {
     },
   ];
 
-  const discountedProducts = getProducts().filter((p) => p.discount);
+  const discountedProducts = products.filter((p) => p.discount);
 
   return (
     <div className="min-h-screen py-16 bg-light-bg">

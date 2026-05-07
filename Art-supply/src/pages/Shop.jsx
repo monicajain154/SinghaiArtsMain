@@ -12,6 +12,7 @@ const Shop = () => {
     const [selectedCategory, setSelectedCategory] = useState('');
     const [sortBy, setSortBy] = useState('newest');
     const [priceRange, setPriceRange] = useState([0, 5000]);
+    const [products, setProducts] = useState([]);
 
     // Speech Recognition Hook
     const {
@@ -31,6 +32,22 @@ const Shop = () => {
         }
     }, [searchParams]);
 
+    // Load products
+    useEffect(() => {
+        const loadProducts = async () => {
+            try {
+                const res = await fetch('/api/products');
+                const data = await res.json();
+                setProducts(data);
+            } catch (error) {
+                console.error('Error loading products:', error);
+                // fallback to localStorage
+                setProducts(getProducts());
+            }
+        };
+        loadProducts();
+    }, []);
+
     // Update search term when transcript changes
     useEffect(() => {
         if (transcript) {
@@ -49,7 +66,7 @@ const Shop = () => {
     }, [transcript, isListening, stopListening]);
 
     const filteredProducts = useMemo(() => {
-        let filtered = [...getProducts()];
+let filtered = [...products];
 
         // Search filter
         if (searchTerm) {
@@ -89,7 +106,7 @@ const Shop = () => {
         }
 
         return filtered;
-    }, [searchTerm, selectedCategory, sortBy, priceRange]);
+    }, [searchTerm, selectedCategory, sortBy, priceRange, products]);
 
     return (
         <div className="min-h-screen py-8 bg-light-bg">

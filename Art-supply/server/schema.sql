@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS products (
   discount REAL,
   image TEXT,
   description TEXT,
+  quantity INTEGER NOT NULL DEFAULT 0,
   isNew INTEGER NOT NULL DEFAULT 0,
   inStock INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY(categoryId) REFERENCES categories(id)

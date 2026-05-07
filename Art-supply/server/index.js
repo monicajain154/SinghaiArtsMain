@@ -20,6 +20,7 @@ const mapOrder = (order) => ({
 
 const mapProduct = (product) => ({
   ...product,
+  quantity: Number(product.quantity) || 0,
   isNew: Boolean(product.isNew),
   inStock: Boolean(product.inStock),
 });
@@ -66,6 +67,24 @@ const dbRun = (query, params = []) => {
   });
 };
 
+const deductProductQuantity = async (items) => {
+  if (!Array.isArray(items)) return;
+
+  for (const item of items) {
+    const quantity = Number(item.quantity) || 0;
+    const productId = Number(item.id);
+    if (!productId || quantity <= 0) continue;
+
+    await dbRun(
+      `UPDATE products
+         SET quantity = MAX(quantity - ?, 0),
+             inStock = CASE WHEN quantity - ? > 0 THEN 1 ELSE 0 END
+       WHERE id = ?`,
+      [quantity, quantity, productId]
+    );
+  }
+};
+
 const validateOrder = (body) => {
   return (
     body &&
@@ -89,6 +108,20 @@ const validatePurchase = (body) => {
   return body && body.supplier && typeof body.amount === 'number';
 };
 
+const generateSlug = (name) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+
+const validateCategory = (body) => {
+  return body && body.name && typeof body.name === 'string';
+};
+
+const validateProduct = (body) => {
+  return body && body.name && typeof body.price === 'number' && body.category;
+};
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
@@ -97,6 +130,81 @@ app.get('/api/categories', async (_req, res) => {
   try {
     const categories = await dbAll('SELECT id, name, slug FROM categories ORDER BY id');
     res.json(categories);
+  } catch (error) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.post('/api/categories', async (req, res) => {
+  const category = req.body;
+  if (!validateCategory(category)) {
+    return res.status(400).json({ error: 'Invalid category payload' });
+  }
+
+  const slug = category.slug ? generateSlug(category.slug) : generateSlug(category.name);
+
+  try {
+    const result = await dbRun(
+      'INSERT INTO categories (name, slug) VALUES (?, ?)',
+      [category.name, slug]
+    );
+
+    const newCategory = {
+      id: result.lastID,
+      name: category.name,
+      slug,
+    };
+
+    res.status(201).json(newCategory);
+  } catch (error) {
+    if (error.message && error.message.includes('UNIQUE constraint failed')) {
+      return res.status(409).json({ error: 'Category slug already exists' });
+    }
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.put('/api/categories/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const category = req.body;
+  if (!validateCategory(category)) {
+    return res.status(400).json({ error: 'Invalid category payload' });
+  }
+
+  const slug = category.slug ? generateSlug(category.slug) : generateSlug(category.name);
+
+  try {
+    const existing = await dbGet('SELECT id FROM categories WHERE id = ?', [id]);
+    if (!existing) {
+      return res.status(404).json({ error: 'Category not found' });
+    }
+
+    await dbRun('UPDATE categories SET name = ?, slug = ? WHERE id = ?', [category.name, slug, id]);
+
+    res.json({ id, name: category.name, slug });
+  } catch (error) {
+    if (error.message && error.message.includes('UNIQUE constraint failed')) {
+      return res.status(409).json({ error: 'Category slug already exists' });
+    }
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.delete('/api/categories/:id', async (req, res) => {
+  const id = Number(req.params.id);
+
+  try {
+    const product = await dbGet('SELECT id FROM products WHERE categoryId = ? LIMIT 1', [id]);
+    if (product) {
+      return res.status(400).json({ error: 'Cannot delete category with products assigned' });
+    }
+
+    const result = await dbRun('DELETE FROM categories WHERE id = ?', [id]);
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Category not found' });
+    }
+
+    res.status(204).send();
   } catch (error) {
     res.status(500).json({ error: 'Database error' });
   }
@@ -113,6 +221,7 @@ app.get('/api/products', async (_req, res) => {
               p.discount,
               p.image,
               p.description,
+              p.quantity,
               p.isNew,
               p.inStock
        FROM products p
@@ -120,6 +229,118 @@ app.get('/api/products', async (_req, res) => {
        ORDER BY p.id`
     );
     res.json(products.map(mapProduct));
+  } catch (error) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.post('/api/products', async (req, res) => {
+  const product = req.body;
+  if (!validateProduct(product)) {
+    return res.status(400).json({ error: 'Invalid product payload' });
+  }
+
+  try {
+    const category = await dbGet('SELECT id FROM categories WHERE name = ?', [product.category]);
+    if (!category) {
+      return res.status(400).json({ error: 'Invalid category' });
+    }
+
+    const result = await dbRun(
+      'INSERT INTO products (name, categoryId, price, originalPrice, discount, image, description, quantity, isNew, inStock) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [product.name, category.id, product.price, product.originalPrice ?? null, product.discount ?? null, product.image ?? null, product.description ?? null, product.quantity ?? 0, product.isNew ? 1 : 0, product.inStock ? 1 : 0]
+    );
+
+    const newProduct = {
+      id: result.lastID,
+      name: product.name,
+      category: product.category,
+      price: product.price,
+      originalPrice: product.originalPrice ?? null,
+      discount: product.discount ?? null,
+      image: product.image ?? null,
+      description: product.description ?? null,
+      quantity: product.quantity ?? 0,
+      isNew: product.isNew ? 1 : 0,
+      inStock: product.inStock ? 1 : 0,
+    };
+
+    res.status(201).json(mapProduct(newProduct));
+  } catch (error) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.post('/api/products/batch', async (req, res) => {
+  const products = req.body;
+  if (!Array.isArray(products)) {
+    return res.status(400).json({ error: 'Expected array of products' });
+  }
+
+  try {
+    const results = [];
+    for (const product of products) {
+      if (!validateProduct(product)) {
+        continue; // skip invalid
+      }
+
+      const category = await dbGet('SELECT id FROM categories WHERE name = ?', [product.category]);
+      if (!category) continue;
+
+      const result = await dbRun(
+        'INSERT OR IGNORE INTO products (name, categoryId, price, originalPrice, discount, image, description, quantity, isNew, inStock) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [product.name, category.id, product.price, product.originalPrice ?? null, product.discount ?? null, product.image ?? null, product.description ?? null, product.quantity ?? 0, product.isNew ? 1 : 0, product.inStock ? 1 : 0]
+      );
+
+      if (result.lastID) {
+        results.push(result.lastID);
+      }
+    }
+
+    res.status(201).json({ inserted: results.length });
+  } catch (error) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.put('/api/products/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const update = req.body;
+
+  try {
+    const product = await dbGet('SELECT * FROM products WHERE id = ?', [id]);
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    const category = update.category ? await dbGet('SELECT id FROM categories WHERE name = ?', [update.category]) : null;
+    const updatedProduct = {
+      ...product,
+      ...update,
+      categoryId: category ? category.id : product.categoryId,
+    };
+
+    await dbRun(
+      'UPDATE products SET name = ?, categoryId = ?, price = ?, originalPrice = ?, discount = ?, image = ?, description = ?, quantity = ?, isNew = ?, inStock = ? WHERE id = ?',
+      [updatedProduct.name, updatedProduct.categoryId, updatedProduct.price, updatedProduct.originalPrice ?? null, updatedProduct.discount ?? null, updatedProduct.image ?? null, updatedProduct.description ?? null, updatedProduct.quantity ?? 0, updatedProduct.isNew ? 1 : 0, updatedProduct.inStock ? 1 : 0, id]
+    );
+
+    res.json(mapProduct(updatedProduct));
+  } catch (error) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
+app.delete('/api/products/:id', async (req, res) => {
+  const id = Number(req.params.id);
+
+  try {
+    const result = await dbRun('DELETE FROM products WHERE id = ?', [id]);
+    if (result.changes === 0) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    res.status(204).send();
   } catch (error) {
     res.status(500).json({ error: 'Database error' });
   }
@@ -201,6 +422,9 @@ app.put('/api/orders/:id', async (req, res) => {
           [id, updatedOrder.name, updatedOrder.total, 'completed', new Date().toISOString()]
         );
       }
+
+      const orderItems = updatedOrder.items ? JSON.parse(updatedOrder.items) : [];
+      await deductProductQuantity(orderItems);
     }
 
     res.json(mapOrder(updatedOrder));

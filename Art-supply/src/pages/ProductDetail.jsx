@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { getProductById, getProducts } from '../utils/data';
@@ -10,6 +10,8 @@ const ProductDetail = () => {
     const [searchParams] = useSearchParams();
     const { addToCart } = useCart();
     const [quantity, setQuantity] = useState(1);
+    const [products, setProducts] = useState([]);
+    const [product, setProduct] = useState(null);
     const [showEnquiryForm, setShowEnquiryForm] = useState(
         () => searchParams.get('enquiry') === 'true'
     );
@@ -20,8 +22,25 @@ const ProductDetail = () => {
         message: '',
     });
 
-    const product = getProductById(id);
-    const relatedProducts = getProducts()
+    useEffect(() => {
+        const loadProducts = async () => {
+            try {
+                const res = await fetch('/api/products');
+                const data = await res.json();
+                setProducts(data);
+                const prod = data.find((p) => p.id === parseInt(id));
+                setProduct(prod);
+            } catch (error) {
+                console.error('Error loading products:', error);
+                const data = getProducts();
+                setProducts(data);
+                setProduct(getProductById(id));
+            }
+        };
+        loadProducts();
+    }, [id]);
+
+    const relatedProducts = products
         .filter((p) => p.category === product?.category && p.id !== product?.id)
         .slice(0, 4);
 
@@ -135,9 +154,14 @@ const ProductDetail = () => {
                         <div className="flex flex-col sm:flex-row gap-4 mb-6">
                             <button
                                 onClick={handleAddToCart}
-                                className="flex-1 bg-primary-pink hover:bg-pink-600 text-white py-3 px-6 rounded-lg font-semibold transition"
+                                disabled={product.quantity <= 0}
+                                className={`flex-1 py-3 px-6 rounded-lg font-semibold transition ${
+                                    product.quantity <= 0
+                                        ? 'bg-gray-400 cursor-not-allowed text-gray-200'
+                                        : 'bg-primary-pink hover:bg-pink-600 text-white'
+                                }`}
                             >
-                                Add to Cart
+                                {product.quantity <= 0 ? 'Out of Stock' : 'Add to Cart'}
                             </button>
                             <button
                                 onClick={() => setShowEnquiryForm(true)}

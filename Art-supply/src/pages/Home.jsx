@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import ProductCard from '../components/ProductCard';
 import { getCategories, getProducts } from '../utils/data';
 import { HiSparkles, HiTruck, HiCurrencyRupee, HiStar, HiLocationMarker, HiPhone, HiClock, HiArrowRight, HiScissors, HiPhotograph } from 'react-icons/hi';
@@ -6,7 +7,22 @@ import { FaPalette, FaPaintBrush } from 'react-icons/fa';
 import { GiCandleFlame, GiGemNecklace, GiSparkles } from 'react-icons/gi';
 
 const Home = () => {
-    const products = getProducts();
+    const [products, setProducts] = useState([]);
+
+    useEffect(() => {
+        const loadProducts = async () => {
+            try {
+                const res = await fetch('/api/products');
+                const data = await res.json();
+                setProducts(data);
+            } catch (error) {
+                console.error('Error loading products:', error);
+                setProducts(getProducts());
+            }
+        };
+        loadProducts();
+    }, []);
+
     const featuredProducts = products.slice(0, 6);
     const newArrivals = products.filter((p) => p.isNew).slice(0, 4);
 

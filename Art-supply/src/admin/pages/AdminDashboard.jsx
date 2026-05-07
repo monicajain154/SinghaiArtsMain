@@ -16,17 +16,19 @@ const AdminDashboard = () => {
     // Load stats from API first, fallback to localStorage
     const loadStats = async () => {
       try {
-        const [ordersRes, enquiriesRes, salesRes, purchasesRes] = await Promise.all([
+        const [ordersRes, enquiriesRes, salesRes, purchasesRes, productsRes] = await Promise.all([
           fetch('/api/orders'),
           fetch('/api/enquiries'),
           fetch('/api/sales'),
           fetch('/api/purchases'),
+          fetch('/api/products'),
         ]);
 
         let orders = [];
         let enquiries = [];
         let sales = [];
         let purchases = [];
+        let products = [];
 
         if (ordersRes.ok) {
           orders = await ordersRes.json();
@@ -56,8 +58,14 @@ const AdminDashboard = () => {
           purchases = saved ? JSON.parse(saved) : [];
         }
 
+        if (productsRes.ok) {
+          products = await productsRes.json();
+        } else {
+          products = getProducts();
+        }
+
         setStats({
-          totalProducts: getProducts().length,
+          totalProducts: products.length,
           totalOrders: orders.length,
           pendingOrders: orders.filter((o) => o.status === 'pending').length,
           totalSales: sales.length,

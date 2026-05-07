@@ -54,10 +54,15 @@ const ProductCard = ({ product }) => {
                     <div className="flex gap-2">
                         <button
                             onClick={handleAddToCart}
-                            className="flex-1 flex items-center justify-center space-x-1 bg-primary-pink hover:bg-pink-600 text-white py-2 px-4 rounded-lg transition font-medium text-sm"
+                            disabled={product.quantity <= 0}
+                            className={`flex-1 flex items-center justify-center space-x-1 py-2 px-4 rounded-lg transition font-medium text-sm ${
+                                product.quantity <= 0
+                                    ? 'bg-gray-400 cursor-not-allowed text-gray-200'
+                                    : 'bg-primary-pink hover:bg-pink-600 text-white'
+                            }`}
                         >
                             <HiShoppingCart className="w-4 h-4" />
-                            <span>Add to Cart</span>
+                            <span>{product.quantity <= 0 ? 'Out of Stock' : 'Add to Cart'}</span>
                         </button>
                         <Link
                             to={`/product/${product.id}?enquiry=true`}

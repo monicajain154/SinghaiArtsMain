@@ -36,11 +36,22 @@ db.serialize(() => {
       discount REAL,
       image TEXT,
       description TEXT,
+      quantity INTEGER NOT NULL DEFAULT 0,
       isNew INTEGER NOT NULL DEFAULT 0,
       inStock INTEGER NOT NULL DEFAULT 1,
       FOREIGN KEY(categoryId) REFERENCES categories(id)
     )
   `);
+
+  db.all(`PRAGMA table_info(products)`, (err, columns) => {
+    if (err) {
+      throw err;
+    }
+    const hasQuantity = columns.some((col) => col.name === 'quantity');
+    if (!hasQuantity) {
+      db.run(`ALTER TABLE products ADD COLUMN quantity INTEGER NOT NULL DEFAULT 0`);
+    }
+  });
 
   db.run(`
     CREATE TABLE IF NOT EXISTS orders (
@@ -96,37 +107,32 @@ db.serialize(() => {
   }
   insertCategory.finalize();
 
-  // Seed products
+  // NOTE: Product seeding disabled - products are only added through admin interface
+  // If you want to restore default products, uncomment the code below:
+  /*
   const insertProduct = db.prepare(
-    `INSERT OR IGNORE INTO products (id, name, categoryId, price, originalPrice, discount, image, description, isNew, inStock)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT OR IGNORE INTO products (id, name, categoryId, price, originalPrice, discount, image, description, quantity, isNew, inStock)
+     VALUES (?, ?, (SELECT id FROM categories WHERE name = ?), ?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
-  const categoryIdByName = db.prepare(`SELECT id FROM categories WHERE name = ?`);
   for (const product of products) {
-    categoryIdByName.get(product.category, (err, row) => {
-      if (err) {
-        console.error('Error getting category:', err);
-        return;
-      }
-      const categoryId = row ? row.id : null;
-      insertProduct.run(
-        product.id,
-        product.name,
-        categoryId,
-        product.price,
-        product.originalPrice ?? null,
-        product.discount ?? null,
-        product.image ?? null,
-        product.description ?? null,
-        product.isNew ? 1 : 0,
-        product.inStock ? 1 : 0
-      );
-    });
+    insertProduct.run(
+      product.id,
+      product.name,
+      product.category,
+      product.price,
+      product.originalPrice ?? null,
+      product.discount ?? null,
+      product.image ?? null,
+      product.description ?? null,
+      product.quantity ?? 0,
+      product.isNew ? 1 : 0,
+      product.inStock ? 1 : 0
+    );
   }
 
-  categoryIdByName.finalize();
   insertProduct.finalize();
+  */
 });
 
 export default db;
